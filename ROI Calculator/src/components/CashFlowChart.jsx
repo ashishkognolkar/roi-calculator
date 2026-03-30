@@ -48,12 +48,16 @@ function CustomTooltip({ active, payload, label, scenarios }) {
   );
 }
 
-export default function CashFlowChart({ scenarios }) {
+const CashFlowChart = React.forwardRef(function CashFlowChart({ scenarios, isDark }, ref) {
   const data = mergeData(scenarios);
   const isComparison = scenarios.length > 1;
 
+  const gridColor  = isDark ? '#334155' : '#e5d9b6';
+  const axisColor  = isDark ? '#94a3b8' : '#92400e';
+  const refColor   = isDark ? '#64748b' : '#9ca3af';
+
   return (
-    <div className="card chart-card">
+    <div ref={ref} className="card chart-card">
       <div className="chart-header">
         <h2 className="card-title" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 0 }}>
           Cumulative Cash Flow
@@ -72,19 +76,19 @@ export default function CashFlowChart({ scenarios }) {
 
       <ResponsiveContainer width="100%" height={300}>
         <LineChart data={data} margin={{ top: 16, right: 20, left: 10, bottom: 20 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e5d9b6" />
+          <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
           <XAxis
             dataKey="month"
-            label={{ value: 'Month', position: 'insideBottom', offset: -8, fill: '#92400e' }}
-            tick={{ fill: '#92400e', fontSize: 12 }}
+            label={{ value: 'Month', position: 'insideBottom', offset: -8, fill: axisColor }}
+            tick={{ fill: axisColor, fontSize: 12 }}
           />
           <YAxis
             tickFormatter={formatYAxis}
-            tick={{ fill: '#92400e', fontSize: 12 }}
+            tick={{ fill: axisColor, fontSize: 12 }}
             width={60}
           />
           <Tooltip content={<CustomTooltip scenarios={scenarios} />} />
-          <ReferenceLine y={0} stroke="#9ca3af" strokeDasharray="6 3" strokeWidth={2} />
+          <ReferenceLine y={0} stroke={refColor} strokeDasharray="6 3" strokeWidth={2} />
           {scenarios.map((s, i) => (
             <Line
               key={i}
@@ -101,4 +105,6 @@ export default function CashFlowChart({ scenarios }) {
       </ResponsiveContainer>
     </div>
   );
-}
+});
+
+export default CashFlowChart;

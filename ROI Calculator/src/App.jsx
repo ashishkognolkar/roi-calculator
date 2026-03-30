@@ -1,9 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import InputForm from './components/InputForm';
 import Results from './components/Results';
 import CashFlowChart from './components/CashFlowChart';
 import BreakdownTable from './components/BreakdownTable';
+import ExportDialog from './components/ExportDialog';
+import EmbedDialog from './components/EmbedDialog';
 import { calculateROI, validateInputs } from './utils/calculations';
+import { generatePDF } from './utils/exportPdf';
+import { useTheme } from './hooks/useTheme';
+
+const VALID_PERIODS = [12, 24, 36];
 
 const DEFAULT_VALUES_A = {
   initialInvestment: 100000,
@@ -11,6 +17,17 @@ const DEFAULT_VALUES_A = {
   monthlyCosts: 5000,
   period: 12,
 };
+
+function readUrlParams() {
+  const p = new URLSearchParams(window.location.search);
+  const period = Number(p.get('period'));
+  return {
+    initialInvestment: p.has('investment') ? Number(p.get('investment')) : DEFAULT_VALUES_A.initialInvestment,
+    monthlyRevenue:    p.has('revenue')    ? Number(p.get('revenue'))    : DEFAULT_VALUES_A.monthlyRevenue,
+    monthlyCosts:      p.has('costs')      ? Number(p.get('costs'))      : DEFAULT_VALUES_A.monthlyCosts,
+    period:            VALID_PERIODS.includes(period) ? period          : DEFAULT_VALUES_A.period,
+  };
+}
 
 const DEFAULT_VALUES_B = {
   initialInvestment: 150000,
@@ -31,9 +48,14 @@ function ResultsPlaceholder({ accentColor }) {
 }
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
   const [comparing, setComparing] = useState(false);
-  const [valuesA, setValuesA] = useState(DEFAULT_VALUES_A);
+  const [valuesA, setValuesA] = useState(readUrlParams);
+  const [embedDialogOpen, setEmbedDialogOpen] = useState(false);
   const [valuesB, setValuesB] = useState(DEFAULT_VALUES_B);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const chartRef = useRef(null);
 
   const errorsA = validateInputs(valuesA);
   const errorsB = validateInputs(valuesB);
@@ -47,6 +69,24 @@ export default function App() {
     isValidA && { data: resultA.cashFlowData, color: '#f59e0b', label: comparing ? 'Scenario A' : 'Scenario' },
     comparing && isValidB && { data: resultB.cashFlowData, color: '#3b82f6', label: 'Scenario B' },
   ].filter(Boolean);
+
+  // All exportable scenarios (only valid ones)
+  const exportableScenarios = [
+    isValidA && { label: comparing ? 'Scenario A' : 'Scenario', color: '#f59e0b', values: valuesA, result: resultA },
+    comparing && isValidB && { label: 'Scenario B', color: '#3b82f6', values: valuesB, result: resultB },
+  ].filter(Boolean);
+
+  const hasAnythingToExport = exportableScenarios.length > 0;
+
+  const handleExport = async (chosen) => {
+    setExporting(true);
+    try {
+      await generatePDF({ scenarios: chosen, chartEl: chartRef.current });
+    } finally {
+      setExporting(false);
+      setDialogOpen(false);
+    }
+  };
 
   return (
     <div className="app">
@@ -65,6 +105,25 @@ export default function App() {
             ✕ Remove Scenario
           </button>
         )}
+        <div className="toolbar-right">
+          <button
+            className="btn-export"
+            onClick={() => setDialogOpen(true)}
+            disabled={!hasAnythingToExport || exporting}
+          >
+            ↓ Export to PDF
+          </button>
+          <button
+            className="btn-embed"
+            onClick={() => setEmbedDialogOpen(true)}
+          >
+            {'</>'}  Embed
+          </button>
+          <button className="btn-theme" onClick={toggleTheme} title="Toggle dark/light mode">
+            {isDark ? '☀️' : '🌙'}
+            <span className="btn-theme-label">{isDark ? 'Light' : 'Dark'}</span>
+          </button>
+        </div>
       </div>
 
       {!comparing ? (
@@ -76,7 +135,7 @@ export default function App() {
             {isValidA ? (
               <>
                 <Results {...resultA} />
-                <CashFlowChart scenarios={validChartScenarios} />
+                <CashFlowChart ref={chartRef} scenarios={validChartScenarios} isDark={isDark} />
                 <BreakdownTable values={valuesA} paybackPeriod={resultA.paybackPeriod} />
               </>
             ) : (
@@ -119,7 +178,7 @@ export default function App() {
           </div>
 
           {validChartScenarios.length > 0 ? (
-            <CashFlowChart scenarios={validChartScenarios} />
+            <CashFlowChart ref={chartRef} scenarios={validChartScenarios} isDark={isDark} />
           ) : (
             <div className="card results-placeholder">
               <p>Fix the errors above to see the chart.</p>
@@ -143,6 +202,22 @@ export default function App() {
             />
           )}
         </main>
+      )}
+
+      {embedDialogOpen && (
+        <EmbedDialog
+          currentValues={valuesA}
+          onClose={() => setEmbedDialogOpen(false)}
+        />
+      )}
+
+      {dialogOpen && (
+        <ExportDialog
+          scenarios={exportableScenarios}
+          onExport={handleExport}
+          onClose={() => !exporting && setDialogOpen(false)}
+          exporting={exporting}
+        />
       )}
     </div>
   );
